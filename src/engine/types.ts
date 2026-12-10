@@ -94,6 +94,23 @@ export interface LogEntry {
   params?: Record<string, string | number>;
 }
 
+export interface SetupState {
+  /** Pořadí zakládacích tahů ("had"): 0,1,2,3,3,2,1,0. */
+  order: number[];
+  index: number;
+  step: 'settlement' | 'road';
+  /** Osada položená v tomto zakládacím tahu – cesta na ni musí navazovat. */
+  lastSettlement: VertexId | null;
+}
+
+export interface DiceRoll {
+  dice: [number, number];
+  total: number;
+  turn: number;
+  /** Kdo co získal (veřejná informace). Klíč = ID hráče. */
+  gains: Record<number, Partial<ResourceCounts>>;
+}
+
 export interface GameState {
   schemaVersion: number;
   seed: string;
@@ -109,10 +126,44 @@ export interface GameState {
   phase: PhaseName;
   currentPlayer: number;
   turn: number;
+  setup: SetupState | null;
+  lastRoll: DiceRoll | null;
   longestRoad: number | null;
   largestArmy: number | null;
+  winner: number | null;
   log: LogEntry[];
 }
+
+export type Action =
+  | { type: 'buildSettlement'; vertex: VertexId }
+  | { type: 'buildRoad'; edge: EdgeId }
+  | { type: 'buildCity'; vertex: VertexId }
+  | { type: 'rollDice' }
+  | { type: 'endTurn' };
+
+export type ActionType = Action['type'];
+
+export type BuildKind = 'road' | 'settlement' | 'city';
+
+/** Důvod, proč akce není platná. Text se skládá až v UI (i18n). */
+export type Reason =
+  | { code: 'wrongPhase' }
+  | { code: 'gameOver' }
+  | { code: 'unknownTarget' }
+  | { code: 'occupied' }
+  | { code: 'tooClose' }
+  | { code: 'notConnected' }
+  | { code: 'notNextToNewSettlement' }
+  | { code: 'notOwnSettlement' }
+  | { code: 'noSupply'; piece: BuildKind }
+  | { code: 'missing'; missing: Partial<ResourceCounts> }
+  | { code: 'noValidSpot'; piece: BuildKind }
+  | { code: 'mustRollFirst' }
+  | { code: 'alreadyRolled' };
+
+export type RuleResult = { ok: true } | { ok: false; reason: Reason };
+
+export type ActionResult = { ok: true; state: GameState } | { ok: false; reason: Reason };
 
 export function emptyResources(): ResourceCounts {
   return { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };

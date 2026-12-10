@@ -16,6 +16,10 @@ export function BoardView({ board, children }: { board: Board; children?: ReactN
         role="img"
         aria-label={t.appName}
         {...zp.handlers}
+        onClickCapture={(e) => {
+          // Tažení/zoom není klepnutí na místo na plánu.
+          if (zp.wasDrag()) e.stopPropagation();
+        }}
       >
         <BoardSvg board={board} />
         {children}

@@ -13,7 +13,7 @@ npm run build     # statický build do dist/
 
 ## Struktura
 
-- `src/engine/` – čistá herní logika bez Reactu (typy, geometrie a generování plánu, seedované RNG, vytvoření hry)
+- `src/engine/` – čistá herní logika bez Reactu: `types`, `board` (geometrie, generování), `rules` (validace), `reducer` (`applyAction`), `scoring`, `rng`
 - `src/ui/` – React komponenty, vykreslení plánu v SVG se zoomem a posunem
 - `src/i18n/cs.ts` – všechny texty UI
 - `src/tests/` – testy (Vitest)
@@ -21,7 +21,7 @@ npm run build     # statický build do dist/
 ## Stav vývoje
 
 - [x] Milník 1: kostra, typy, generování a vykreslení plánu se zoomem, seed
-- [ ] Milník 2: zakládání a základní tah
+- [x] Milník 2: zakládání a základní tah
 - [ ] Milník 3: zloděj a sedmička
 - [ ] Milník 4: obchod
 - [ ] Milník 5: akční karty a bonusy
