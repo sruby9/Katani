@@ -83,6 +83,20 @@ button:focus-visible,[tabindex]:focus-visible{outline:4px solid #fff;outline-off
 .fine{font-size:13px;margin-top:8px;color:#fff;text-shadow:0 1px 2px #0f3527,0 0 6px #0f3527}
 .fine button{text-decoration:underline;padding:6px 4px;margin:-6px 0}
 
+#toHangar{flex:none;width:80px;padding:6px 4px;font-size:19px;background:#d8392b;box-shadow:0 5px 0 #8a1c13}#toHangar svg{display:block;width:34px;margin:0 auto 2px}
+.under #check{flex:1;width:auto;padding-inline:12px;font-size:23px;min-height:62px}.under #toHangar{min-height:62px}
+
+/* hangár */
+#hangar{display:flex;flex-direction:column;align-items:center;padding:calc(12px + var(--st)) 18px calc(12px + var(--sb))}
+#hangar .back{position:relative;align-self:flex-start;background:var(--ink);color:#fff;border-radius:12px;padding:0 14px;min-height:44px;font:700 18px BC}
+.board{position:relative;margin:auto 0;top:-5dvh;width:min(100%,360px);background:#d9a566;background-image:radial-gradient(#c48f50 1.5px,#0000 2px),radial-gradient(#e6b97f 1.5px,#0000 2px);background-size:17px 19px,23px 21px;border:12px solid #6d4526;border-radius:8px;box-shadow:0 8px 0 #0003;padding:26px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:16px}
+#polaroid{position:relative;margin:0;background:#fff;padding:12px 12px 38px;transform:rotate(-3deg);box-shadow:0 5px 0 #0003}
+#polaroid img{display:block;width:min(178px,26dvh);height:auto}
+.pin{position:absolute;left:50%;top:-7px;margin-left:-9px;width:18px;height:18px;border-radius:50%;background:var(--red);box-shadow:inset 0 5px 0 #ff7b6b,0 4px 0 #0003}
+.wish{position:relative;background:var(--yel);padding:20px 18px 16px;transform:rotate(2deg);font:800 32px/1.05 BC;text-align:center;box-shadow:0 5px 0 #0003;text-wrap:balance}
+.wish .pin{background:var(--green);box-shadow:inset 0 5px 0 #4fd077,0 4px 0 #0003}
+.surprise{background:var(--red);box-shadow:0 5px 0 #8a1c13;margin-bottom:14px}
+
 /* karty */
 .sheet-wrap{position:absolute;inset:0;z-index:20;background:#0b2233a8;display:grid;place-items:center;padding:calc(12px + var(--st)) 16px calc(12px + var(--sb))}
 .sheet-wrap.low{background:none;align-items:end}

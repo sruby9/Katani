@@ -61,6 +61,7 @@ function goHome() {
     ['Uhašeno směn', s.saves],
   ];
   $('#records').innerHTML = rec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('#toHangar').hidden = !s.flights;
   $('#audit').hidden = true;
   show('home');
   requestAnimationFrame(orbit);
@@ -127,6 +128,18 @@ $('#check').addEventListener('click', () => {
   }, 3000);
 });
 $('#verdict button').addEventListener('click', () => { $('#audit').hidden = true; });
+
+/* ---------- 5. hangár: po prvním přistání ---------- */
+$('#photo').addEventListener('error', () => { $('#polaroid').hidden = true; });
+function openHangar() {
+  flight?.stop();
+  store.set({ board: true });
+  const img = $('#photo');
+  if (!img.getAttribute('src')) img.src = 'tata.jpg';   // když chybí, zůstane jen vzkaz
+  show('hangar');
+}
+$('#toHangar').addEventListener('click', openHangar);
+$('#surprise').addEventListener('click', openHangar);
 
 /* ---------- 3. a 4. hry ---------- */
 async function startFlight() {

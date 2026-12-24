@@ -5,6 +5,8 @@ Statická webová appka (HTML, CSS, JS, Three.js). Bez build kroku a bez backend
 Spuštění na počítači: `python3 -m http.server` v této složce, pak `http://localhost:8000`.
 Adresa s `#darek` na konci ukáže dárek znovu zabalený.
 
+- `tata.jpg`: fotka na nástěnku v hangáru (když chybí, ukáže se jen vzkaz)
+- `icon.svg`: předloha ikon v PNG
 - `js/texts.js`: všechny hlášky a průšvihy
 - `js/app.js`: dárek a hlavní obrazovka
 - `js/flight.js`: létání (Three.js)

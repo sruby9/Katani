@@ -435,6 +435,7 @@ export function createFlight({ onCall, onFire }) {
     const where = off ? 'Dráha je kousek vedle, louka to nevadí.' : `Od křížku ${Math.round(dist)} m.`;
     const tip = stars === 3 ? 'Firma mezitím přežila.' : !soft ? 'Těsně nad zemí zkus páku lehce nahoru.' : 'Křížek je uprostřed dráhy.';
     box.querySelector('p').textContent = `${where} ${tip}`;
+    $('#surprise').hidden = store.get().board;   // dokud nástěnku neviděl
     box.hidden = false;
   }
 
