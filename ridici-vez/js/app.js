@@ -134,7 +134,7 @@ async function startFlight() {
   try {
     if (!flight) {
       const { createFlight } = await import('./flight.js');
-      flight = createFlight();
+      flight = createFlight({ onCall: () => setColor('red'), onFire: () => { flight.stop(); startFire(); } });
     }
     $('#load').hidden = true;
     if (screen === 'flight') flight.start();

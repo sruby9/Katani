@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { store } from './store.js';
-import { CALLERS } from './texts.js';
+import { DEPTS, TROUBLES, nbsp } from './texts.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -183,7 +183,7 @@ function buildWorld(scene) {
   return { sock };
 }
 
-export function createFlight() {
+export function createFlight({ onCall, onFire }) {
   const canvas = $('#gl');
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(45, 1, .5, 900);
@@ -212,6 +212,8 @@ export function createFlight() {
 
   const input = { thr: 0, x: 0, y: 0 };
   const s = {};                      // stav letadla
+  let callIn = 14 + Math.random() * 6; // odpočítává se napříč lety, ať hovor jednou přijde
+  let paused = false, trouble = null;
   let on = false, raf = 0, last = 0, W = 0, H = 0;
   const look = new T.Vector3();
   let fov = 45;
@@ -220,7 +222,7 @@ export function createFlight() {
     Object.assign(s, {
       mode: 'ground', x: -20, y: GEAR, z: RUNWAY_Z, psi: 0, v: 0, vy: 0, turn: 0, pitch: 0,
       air: 0, climbTo: 0, appDir: 0, side: 0, touch: null, wait: 0, got: 0, usedStick: false,
-      call: 14 + Math.random() * 14, callLeft: 0, t: 0, warned: 0, bits: null,
+      callLeft: 0, t: 0, warned: 0, bits: null,
     });
     setThrottle(0);
     setStick(0, 0);
@@ -228,6 +230,8 @@ export function createFlight() {
     plane.group.visible = true;
     for (const r of rings) { r.got = false; r.fade = 0; r.m.visible = true; r.m.scale.setScalar(1); r.m.material.opacity = 1; }
     $('#phone').hidden = true;
+    $('#alarm').hidden = true;
+    paused = false;
     $('#flightEnd').hidden = true;
     $('#tx').className = 't-up';
     hint('Přidej plyn nahoru');
@@ -290,7 +294,16 @@ export function createFlight() {
   addEventListener('keydown', onKey);
   addEventListener('keyup', onKey);
   addEventListener('blur', () => { keys.clear(); setStick(0, 0); });
-  $('#phone').addEventListener('click', () => { $('#phone').hidden = true; s.callLeft = 0; say('Hovor odmítnut. Nikdo nic neviděl.', 2); });
+  $('#decline').addEventListener('click', () => { $('#phone').hidden = true; s.callLeft = 0; say('Odmítnuto. Ve věži to počká.', 2.4); });
+  $('#answer').addEventListener('click', () => {
+    $('#phone').hidden = true; s.callLeft = 0;
+    paused = true;
+    setStick(0, 0);
+    $('#alarm p').textContent = nbsp(`${DEPTS[trouble.d]} hlásí: ${trouble.t}.`);
+    $('#alarm').hidden = false;
+  });
+  $('#alarmBtn').addEventListener('click', () => onFire());
+  $('#alarmNo').addEventListener('click', () => { $('#alarm').hidden = true; paused = false; });
   $('#flightEnd [data-again]').addEventListener('click', reset);
 
   /* ---------- let: režim Začátečník ---------- */
@@ -455,10 +468,12 @@ export function createFlight() {
     if (s.callLeft > 0) {
       s.callLeft -= dt;
       if (s.callLeft <= 0) { $('#phone').hidden = true; say('Zavolá znovu. Určitě.', 2); }
-    } else if ((s.call -= dt) <= 0) {
-      s.call = 28 + Math.random() * 30;
-      s.callLeft = 6;
-      $('#caller').textContent = `Volá: ${CALLERS[Math.floor(Math.random() * CALLERS.length)]}`;
+    } else if ((callIn -= dt) <= 0 && input.thr > .15) {   // při přistání nerušit
+      callIn = 35 + Math.random() * 35;
+      s.callLeft = 8;
+      trouble = TROUBLES[Math.floor(Math.random() * TROUBLES.length)];
+      onCall();                        // od téhle chvíle je tlačítko ve věži červené
+      $('#caller').textContent = `Volá: ${DEPTS[trouble.d]}`;
       $('#phone').hidden = false;
     }
   }
@@ -561,7 +576,7 @@ export function createFlight() {
     last = now;
     // Pomalejší telefon dostane víc kroků, ne pomalejší let.
     const n = Math.ceil(dt / .02);
-    for (let i = 0; i < n; i++) step(dt / n);
+    for (let i = 0; i < n && !paused; i++) step(dt / n);
     hints();
     render(dt);
     raf = requestAnimationFrame(tick);
@@ -570,6 +585,6 @@ export function createFlight() {
   return {
     start() { this.stop(); on = true; reset(); last = performance.now(); raf = requestAnimationFrame(tick); },
     stop() { on = false; cancelAnimationFrame(raf); },
-    state: s, input, step, reset, setThrottle, setStick,
+    state: s, input, step, reset, setThrottle, setStick, ring() { callIn = 0; },
   };
 }

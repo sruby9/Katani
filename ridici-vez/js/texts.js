@@ -36,7 +36,6 @@ export const TROUBLES = [
   { d: 5, t: 'Tiskárna chce azurovou', ok: 'Tiskneme černě' },
 ];
 export const BONUS = 'Projekt je hotový na 90 %. Už třetí měsíc.';
-export const CALLERS = ['Nákup', 'Obchod', 'Výroba', 'Finance', 'Neznámé číslo', 'IT'];
 
 // Jednopísmenné předložky nesmí zůstat na konci řádku.
 export const nbsp = (t) => t.replace(/(^|\s)([kosuvzai])\s/gi, '$1$2\u00a0');
