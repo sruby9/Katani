@@ -144,18 +144,27 @@
     }
   }
 
-  /* ---------- televize: fotbal ---------- */
+  /* ---------- televize: hokej ---------- */
   function televize(t, svit) {
     const { x, y, w, h } = R.tv;
     c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
     const zaber = Math.floor(t / 3.7) % 3;
     if (zaber < 2) {
-      const posun = Math.sin(t * .5) * 14;
-      c.fillStyle = '#3f8f78'; c.fillRect(x, y, w, h);
-      for (let i = -1; i < 6; i += 2) { c.fillStyle = '#4a9d84'; c.fillRect(x + i * 24 + posun, y, 24, h); }
-      c.strokeStyle = '#cfeaf0'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + 58 + posun, y); c.lineTo(x + 58 + posun, y + h); c.stroke(); c.beginPath(); c.arc(x + 58 + posun, y + 36, 15, 0, 7); c.stroke();
-      for (let i = 0; i < 8; i++) { const a = x + 14 + (i * 37 % 92) + Math.sin(t * .9 + i * 2) * 9 + posun * .6, b = y + 14 + (i * 23 % 48) + Math.cos(t * .7 + i) * 5; rr(c, a, b, 3.4, 6, 1, i % 2 ? '#f3f6ff' : '#d2463c'); }
-      elipsa(c, x + 58 + Math.sin(t * 1.3) * 34, y + 36 + Math.cos(t * 1.1) * 18, 1.7, 1.7, '#fff');
+      const posun = Math.sin(t * .5) * 16, sx = x + 58 + posun, led = y + 13;
+      c.fillStyle = '#27324d'; c.fillRect(x, y, w, 10); // tribuna
+      for (let i = 0; i < 34; i++) rr(c, x + (i * 31 % 113), y + 1 + i * 5 % 8, 2.2, 2.2, 1, ['#8b93ad', '#b8453d', '#5a6484'][i % 3]);
+      c.fillStyle = '#c3dcea'; c.fillRect(x, led, w, h);
+      c.fillStyle = '#eef4f8'; c.fillRect(x, y + 9, w, 4); c.fillStyle = '#e0b23c'; c.fillRect(x, led, w, 1.5); // mantinel
+      c.fillStyle = '#3566a8'; c.fillRect(sx - 36, led + 1.5, 3, h); c.fillRect(sx + 33, led + 1.5, 3, h);
+      c.fillStyle = '#c4453a'; c.fillRect(sx - 1.2, led + 1.5, 2.4, h);
+      c.strokeStyle = '#3566a8'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(sx, y + 42, 15, 11, 0, 0, 7); c.stroke();
+      const px = sx + Math.sin(t * 1.9) * 40, py = y + 42 + Math.cos(t * 1.5) * 17; // puk
+      for (let i = 0; i < 8; i++) { // hráči krouží a hokejkou míří na puk
+        const a = sx - 50 + (i * 37 % 100) + Math.sin(t * 1.3 + i * 2) * 13, b = y + 23 + (i * 23 % 38) + Math.cos(t + i) * 6, m = px < a ? -1 : 1, dres = i % 2 ? '#c4312f' : '#2b5fae';
+        elipsa(c, a, b + 5, 4, 1.2, '#7f9fb555'); cara(c, [[a + m, b], [a + m * 5, b + 4.6], [a + m * 7.5, b + 4.6]], '#5b3a22', 1);
+        rr(c, a - 2, b - 3, 4.2, 5, 1.4, dres); rr(c, a - 1.8, b + 1.6, 3.8, 3, .6, '#1b2136'); elipsa(c, a, b - 4, 1.7, 1.6, '#f6f8fb');
+      }
+      elipsa(c, px, py, 1.9, 1.2, '#0c0c12');
     } else { // komentátor
       c.fillStyle = '#4d7ea8'; c.fillRect(x, y, w, h); rr(c, x + 6, y + 8, 40, 26, 1, '#6ea3cc');
       elipsa(c, x + 74, y + 70, 28, 26, '#27324d'); poly(c, [[x + 68, y + 45], [x + 80, y + 45], [x + 74, y + 66]], '#eef3fa');
