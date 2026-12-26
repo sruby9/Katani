@@ -49,6 +49,7 @@
 
     vyhra: { cas: 'Dopito za {s} s', znovu: 'Dát si pátek znovu' },
     pauza: { nadpis: 'Pauza', text: 'Pokračuješ, jakmile podržíš jedno z tlačítek.' },
+    zasoba: 'Zbývá plechovek: {n}',
     pauzaTlacitko: 'Pozastavit hru',
   };
 })(globalThis);

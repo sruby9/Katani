@@ -3,7 +3,7 @@
   const CONFIG = {
     napoj: {
       nazev: 'pivo',        // 1. pád
-      genitiv: 'piva',      // „zbývalo 34 % piva“
+      genitiv: 'piva',      // „zbývalo 1,4 piva“
       tlacitko: 'PIVO',
       obal: 'plechovka',    // 'plechovka' | 'lahev'
       barva: '#e9a93a',     // tekutina
@@ -46,7 +46,7 @@
     noci: [
       {
         id: 'patek',
-        piva: 1,
+        piva: 3,
         rychlost: 1.5,       // m/s
         start: ['loznice', 'kuchyn'], // náhodně, ať chodí z obou stran
         prvniProdleva: 2,    // klid na začátku noci

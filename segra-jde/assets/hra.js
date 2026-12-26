@@ -12,6 +12,7 @@
   let hra = null, cislNoc = 0;
   let cte = 0;             // kolik událostí logiky už je zpracováno
   let cas = 0, odNacapani = 0, posledniLok = 0, vyprask = false;
+  let dopito = 0;          // celých piv v téhle noci
   let vlnky = true;
   let napovedaHotova = false, radaDo = 0;
   let prace = 'notebook';
@@ -53,9 +54,15 @@
     cte = 0; posledniLok = 0;
     Object.assign(obr, { L: novaKridla(), P: novaKridla(), pije: 0, praceK: 0, blizkost: 0, tma: 0 });
     $('noc').textContent = T.noci[noc.id].nadpis;
+    $('zasoba').replaceChildren(...Array.from({ length: noc.piva }, () => document.createElement('i')));
+    dopito = 0; ukazZasobu();
     $('hlaska').classList.remove('je');
     pustVse(); pauza(false); nastavFazi('hra');
     if (noc.napoveda && !napovedaHotova) { rada(dosad(T.napoveda.pij)); zvi('pivo'); } else { rada(''); zvi(null); }
+  }
+  function ukazZasobu() {
+    [...$('zasoba').children].forEach((el, i) => el.classList.toggle('prazdna', i >= hra.piva - dopito));
+    $('zasoba').setAttribute('aria-label', T.zasoba.replace('{n}', hra.piva - dopito));
   }
   function zvi(co) { $('tlPivo').classList.toggle('zve', co === 'pivo'); $('tlDelam').classList.toggle('zve', co === 'delam'); }
 
@@ -84,7 +91,7 @@
     Zvuk.umlc();
     const p = hra.posledni, V = T.vysledek;
     const radky = [
-      [V.zbyvalo, `${Math.max(1, Math.round((hra.piva - hra.vypito) / hra.piva * 100))} % ${CONFIG.napoj.genitiv}`],
+      [V.zbyvalo, `${cislo(Math.max(.1, hra.piva - hra.vypito))} ${CONFIG.napoj.genitiv}`],
       [V.vydrzel, `${Math.round(hra.cas)} s`],
       [V.trest, nahodny(T.tresty)],
     ];
@@ -235,6 +242,7 @@
       hra.posun(dt);
       while (cte < hra.udalosti.length && faze === 'hra') zpracuj(hra.udalosti[cte++]);
       if (faze === 'hra') {
+        if (Math.floor(hra.vypito) > dopito) { dopito = Math.floor(hra.vypito); ukazZasobu(); Zvuk.plechovka(); posledniLok = .6; }
         Zvuk.tikej(dt, hra.blizkost());
         if (hra.milda.rezim === 'pije') { if ((posledniLok -= dt) <= 0) { posledniLok = .55; Zvuk.lok(); } } else posledniLok = .12;
       }
