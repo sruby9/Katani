@@ -7,10 +7,10 @@
 <title>Flusání</title>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <!-- Náhled odkazu při sdílení; hra sama obrázek nepotřebuje -->
-<meta name="description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou naprogramoval Pavel Šrubař.">
+<meta name="description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou naprogramoval Pavel Šrubař ve svých nejlepších letech.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Flusání">
-<meta property="og:description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou naprogramoval Pavel Šrubař.">
+<meta property="og:description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou naprogramoval Pavel Šrubař ve svých nejlepších letech.">
 <meta property="og:url" content="https://sruby9.github.io/flusani/">
 <meta property="og:image" content="https://sruby9.github.io/flusani/nahled.png">
 <style>
@@ -48,7 +48,7 @@
    časy v sekundách.
    ================================================================== */
 const AUTOR_ORIGINALU = 'Pavel Šrubař';
-const VENOVANI        = 'Inspirováno hrou, kterou naprogramoval';
+const VENOVANI        = `Inspirováno hrou, kterou naprogramoval ${AUTOR_ORIGINALU} ve svých nejlepších letech`;
 
 const NASTAVENI = {
   // Hráč
@@ -621,8 +621,12 @@ function kresliUvod() {
     if (kapka < 122) { obdelnik(35, naBod(kapka), 3, 4, B.c); obdelnik(36, naBod(kapka) - 2, 1, 2, B.c); }
   }
   let y = 147;
-  for (const r of zalom(VENOVANI, 29)) { text(r, STRED_X, y, B.w); y += 11; }
-  text(AUTOR_ORIGINALU, STRED_X, y, B.y);
+  for (const r of zalom(VENOVANI, 28)) {
+    text(r, STRED_X, y, B.w);
+    const i = r.indexOf(AUTOR_ORIGINALU);   // jméno autora zvýraznit
+    if (i >= 0) text(AUTOR_ORIGINALU, Math.round(STRED_X - (r.length * 6 - 1) / 2) + i * 6, y, B.y, 1, 'vlevo');
+    y += 11;
+  }
   KARTY.forEach((k, i) => {   // výběr mapy
     const vybrana = MAPY[i] === mapa;
     obdelnik(k.x, k.y, k.s, k.v, vybrana ? B.y : B.b);
