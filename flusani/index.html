@@ -39,16 +39,17 @@
    Vzdálenosti jsou v herních pixelech (hřiště je 180 px široké),
    časy v sekundách.
    ================================================================== */
-const AUTOR_ORIGINALU = '[JMÉNO TÁTY]';
-const ROK_ORIGINALU   = 'konec 80. let';
+const AUTOR_ORIGINALU = 'Pavel Šrubař';
+const VENOVANI        = 'Inspirováno hrou, kterou koncem 80. let naprogramoval';
 
 const NASTAVENI = {
   // Hráč
   ZIVOTY: 5,
 
-  // Flusanec (pád trvá zhruba 1 s)
-  GRAVITACE: 270,            // px/s²
-  POCATECNI_RYCHLOST: 30,    // px/s směrem dolů
+  // Flusanec (let trvá na obou mapách zhruba 1 s)
+  GRAVITACE: 270,            // px/s², mapa Lávka
+  POCATECNI_RYCHLOST: 30,    // px/s směrem dolů, mapa Lávka
+  RYCHLOST_TATOVA: 182,      // px/s směrem nahoru, Tátova hra (letí rovnoměrně)
 
   // Miska
   RYCHLOST_START: 45,        // px/s
@@ -100,7 +101,17 @@ const B = {
 // Rozměry herního světa
 const SIRKA = 180, VYSKA = 288;   // nejmenší viditelná plocha
 const STRED_X = 90;               // tady stojí postavička a padá flusanec
-const ZABRADLI_Y = 72, PUSA_Y = 68, MISKA_Y = 236, ZEM_Y = 256;
+const ZABRADLI_Y = 72;
+
+// Mapy: odkud flusanec letí (start), kde je okraj misky a kam dopadne při minutí (konec).
+// smer: 1 = letí dolů, -1 = letí nahoru. pripona odděluje rekordy v úložišti.
+const MAPY = [
+  { nazev: 'LÁVKA', pripona: '', smer: 1, start: 68, miska: 236, konec: 256,
+    rychlost: NASTAVENI.POCATECNI_RYCHLOST, gravitace: NASTAVENI.GRAVITACE, cernobila: false },
+  { nazev: 'TÁTOVA HRA', pripona: '-tatova', smer: -1, start: 246, miska: 62, konec: 42,
+    rychlost: NASTAVENI.RYCHLOST_TATOVA, gravitace: 0, cernobila: true },
+];
+const ZEM_Y = MAPY[0].konec, MISKA_Y = MAPY[0].miska;
 
 // Písmo 5x7, každé číslo je jeden řádek bodů
 const PISMO = {
@@ -161,13 +172,18 @@ function nacti(klic, vychozi) {
 }
 const jeSkore = n => Number.isFinite(n) && n >= 0;
 
-let top10 = nacti('top10', []);
-top10 = (Array.isArray(top10) ? top10 : [])
-  .filter(z => z && typeof z.jmeno === 'string' && jeSkore(z.skore))
-  .map(z => ({ jmeno: ocistiJmeno(z.jmeno) || 'ANONYM', skore: z.skore }))
-  .sort((a, b) => b.skore - a.skore).slice(0, 10);
-let rekord = nacti('rekord', 0);
-rekord = Math.max(jeSkore(rekord) ? rekord : 0, top10.length ? top10[0].skore : 0);
+// Každá mapa má vlastní TOP 10 a rekord
+let mapa, top10, rekord;
+function nactiMapu(cislo) {
+  mapa = MAPY[cislo] || MAPY[0];
+  const t = nacti('top10' + mapa.pripona, []), r = nacti('rekord' + mapa.pripona, 0);
+  top10 = (Array.isArray(t) ? t : [])
+    .filter(z => z && typeof z.jmeno === 'string' && jeSkore(z.skore))
+    .map(z => ({ jmeno: ocistiJmeno(z.jmeno) || 'ANONYM', skore: z.skore }))
+    .sort((a, b) => b.skore - a.skore).slice(0, 10);
+  rekord = Math.max(jeSkore(r) ? r : 0, top10.length ? top10[0].skore : 0);
+}
+nactiMapu(nacti('mapa', 0));
 
 /* ==================================================================
    ZVUK: jednoduché pípání přes Web Audio API
@@ -230,7 +246,7 @@ function novaHra() {
     skore: 0, zivoty: NASTAVENI.ZIVOTY, serie: 0, zasahy: 0,
     novyRekord: false, poradi: -1,
     miska: { x: 40, smer: 1, draha: 0, otockaZa: nahodne(NASTAVENI.OTOCKA_PAUZA_MIN, NASTAVENI.OTOCKA_PAUZA_MAX) },
-    flusanec: null,     // { y, v, minul } nebo null: ve vzduchu je vždy jen jeden
+    flusanec: null,     // { draha, v, minul } nebo null: ve vzduchu je vždy jen jeden
     uzFlusal: false,
     kapky: [], kaluze: [], napisy: [],
     oblicej: 'klid', oblicejDo: 0,
@@ -252,6 +268,15 @@ function nasobic(serie) {
   return n ? n.krat : 1;
 }
 
+function vyberMapu(cislo) {
+  nactiMapu(cislo);
+  uloz('mapa', cislo);
+  nakresliPozadi();
+}
+function naUvod() {
+  hra = novaHra();
+  zmenStav('uvod');
+}
 function zacniHru() {
   hra = novaHra();
   zmenStav('hra');
@@ -259,7 +284,7 @@ function zacniHru() {
 }
 function flusni() {
   if (stav !== 'hra' || hra.flusanec) return;
-  hra.flusanec = { y: PUSA_Y, v: NASTAVENI.POCATECNI_RYCHLOST, minul: false };
+  hra.flusanec = { draha: 0, v: mapa.rychlost, minul: false };
   hra.uzFlusal = true;
   nastavOblicej('flus', 0.25);
   ZVUKY.flus();
@@ -271,7 +296,7 @@ function napis(text, x, y, barva, trvani = 0.9) {
 }
 function rozstrik(x, y, pocet, barvy) {
   for (let i = 0; i < pocet; i++) {
-    hra.kapky.push({ x, y, vx: nahodne(-48, 48), vy: nahodne(-95, -30), zbyva: nahodne(0.35, 0.75),
+    hra.kapky.push({ x, y, vx: nahodne(-48, 48), vy: nahodne(-95, -30) * mapa.smer, zbyva: nahodne(0.35, 0.75),
                      barva: barvy[i % barvy.length] });
   }
 }
@@ -283,8 +308,8 @@ function zasah(odchylka) {
   const krat = nasobic(hra.serie);
   const body = (stred ? NASTAVENI.BODY_STRED : NASTAVENI.BODY_ZASAH) * krat;
   hra.skore += body;
-  rozstrik(STRED_X, MISKA_Y, stred ? 18 : 9, stred ? [B.c, B.y, B.w] : [B.c, B.c, B.w]);
-  napis((stred ? 'STŘED! +' : '+') + body, hra.miska.x, MISKA_Y - 18, stred ? B.y : B.w);
+  rozstrik(STRED_X, mapa.miska, stred ? 18 : 9, stred ? [B.c, B.y, B.w] : [B.c, B.c, B.w]);
+  napis((stred ? 'STŘED! +' : '+') + body, hra.miska.x, mapa.smer > 0 ? mapa.miska - 18 : mapa.miska + 14, stred ? B.y : B.w);
   if (krat > nasobic(hra.serie - 1)) napis('SÉRIE! BODY ×' + krat, STRED_X, 150, B.g, 1.2);
   nastavOblicej('radost', 0.8);
   ZVUKY[stred ? 'stred' : 'zasah']();
@@ -297,15 +322,15 @@ function vedle() {
   hra.flusanec = null;
   hra.serie = 0; hra.zivoty--;
   hra.kaluze.push({ x: STRED_X + Math.round(nahodne(-5, 5)), sirka: Math.round(nahodne(9, 14)), zbyva: 7 });
-  rozstrik(STRED_X, ZEM_Y - 1, 7, [B.c]);
+  rozstrik(STRED_X, mapa.konec - mapa.smer, 7, [B.c]);
   nastavOblicej('smutek', 1);
   if (hra.zivoty <= 0) { konecHry(); return; }
-  napis(HLASKY_VEDLE[Math.floor(Math.random() * HLASKY_VEDLE.length)], STRED_X, MISKA_Y - 26, B.r, 1.1);
+  napis(HLASKY_VEDLE[Math.floor(Math.random() * HLASKY_VEDLE.length)], STRED_X, mapa.smer > 0 ? mapa.miska - 26 : mapa.miska + 22, B.r, 1.1);
   ZVUKY.vedle();
 }
 function konecHry() {
   hra.novyRekord = hra.skore > rekord;
-  if (hra.novyRekord) { rekord = hra.skore; uloz('rekord', rekord); }
+  if (hra.novyRekord) { rekord = hra.skore; uloz('rekord' + mapa.pripona, rekord); }
   const doTabulky = hra.skore > 0 && (top10.length < 10 || hra.skore > top10[9].skore);
   poleJmeno.value = '';
   zmenStav(doTabulky ? 'jmeno' : 'tabulka');
@@ -318,7 +343,7 @@ function ulozJmeno() {
   top10.sort((a, b) => b.skore - a.skore);   // řazení je stabilní, dřívější výsledek má přednost
   top10 = top10.slice(0, 10);
   hra.poradi = top10.indexOf(zaznam);
-  uloz('top10', top10);
+  uloz('top10' + mapa.pripona, top10);
   zmenStav('tabulka');
   schovejPole();
   ZVUKY.zasah();
@@ -352,21 +377,21 @@ function posunMisku(dt) {
 function posunFlusanec(dt) {
   const f = hra.flusanec;
   if (!f) return;
-  f.y += f.v * dt + NASTAVENI.GRAVITACE * dt * dt / 2;
-  f.v += NASTAVENI.GRAVITACE * dt;
-  if (!f.minul && f.y >= MISKA_Y) {
+  f.draha += f.v * dt + mapa.gravitace * dt * dt / 2;
+  f.v += mapa.gravitace * dt;
+  if (!f.minul && f.draha >= Math.abs(mapa.miska - mapa.start)) {
     const odchylka = Math.abs(hra.miska.x - STRED_X);
     if (odchylka <= sirkaMisky() / 2 + 1) zasah(odchylka); else f.minul = true;
-  } else if (f.y >= ZEM_Y) vedle();
+  } else if (f.draha >= Math.abs(mapa.konec - mapa.start)) vedle();
 }
 // Jeden krok simulace
 function krok(dt) {
   posunMisku(dt);
   if (stav === 'hra') posunFlusanec(dt);
-  for (const k of hra.kapky) { k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 260 * dt; k.zbyva -= dt; }
-  for (const n of hra.napisy) { n.y -= 12 * dt; n.zbyva -= dt; }
+  for (const k of hra.kapky) { k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 260 * mapa.smer * dt; k.zbyva -= dt; }
+  for (const n of hra.napisy) { n.y -= 12 * mapa.smer * dt; n.zbyva -= dt; }
   for (const k of hra.kaluze) k.zbyva -= dt;
-  hra.kapky = hra.kapky.filter(k => k.zbyva > 0 && k.y < ZEM_Y + 1);
+  hra.kapky = hra.kapky.filter(k => k.zbyva > 0 && (k.y - mapa.konec) * mapa.smer < 1);
   hra.napisy = hra.napisy.filter(n => n.zbyva > 0);
   hra.kaluze = hra.kaluze.filter(k => k.zbyva > 0);
 }
@@ -398,7 +423,9 @@ function rozvrzeni() {
   nakresliPozadi();
 }
 
-function obdelnik(x, y, s, v, barva) { ctx.fillStyle = barva; ctx.fillRect(x, y, s, v); }
+// Tátova hra je černobílá: každá barva kromě černé se změní na bílou
+const odstin = barva => mapa.cernobila && barva !== B.k ? B.w : barva;
+function obdelnik(x, y, s, v, barva) { ctx.fillStyle = odstin(barva); ctx.fillRect(x, y, s, v); }
 // Zaokrouhlení na skutečný bod displeje: pohyb je plynulý a hrany ostré
 const naBod = n => Math.round(n * zvetseni) / zvetseni;
 
@@ -407,7 +434,7 @@ function text(t, x, y, barva, velikost = 1, zarovnani = 'stred') {
   const sirka = (znaky.length * 6 - 1) * velikost;
   if (zarovnani === 'stred') x = Math.round(x - sirka / 2);
   if (zarovnani === 'vpravo') x -= sirka;
-  ctx.fillStyle = barva;
+  ctx.fillStyle = odstin(barva);
   for (const znak of znaky) {
     const [zaklad, znamenko] = znak.normalize('NFD');
     radkyBodu(PISMO[zaklad] || PISMO['?'], x, y, velikost);
@@ -439,6 +466,7 @@ function nakresliPozadi() {
   let seminko = 1987;
   const nah = () => (seminko = (seminko * 16807) % 2147483647) / 2147483647;
   o(0, 0, W, H, B.k);
+  if (mapa.cernobila) return;
   for (let i = 0; i < W * H / 1500; i++) o(Math.floor(nah() * W), Math.floor(nah() * (oy + 200)), 1, 1, nah() < 0.7 ? B.b : B.w);
   const zem = oy + ZEM_Y;
   for (let x = -6; x < W;) {   // paneláky
@@ -492,12 +520,41 @@ function kresliMisku() {
 function kresliFlusanec() {
   const f = hra.flusanec;
   if (!f) return;
-  const y = naBod(f.y), ocas = Math.min(8, f.v / 32);
+  const y = naBod(mapa.start + f.draha), ocas = Math.min(8, f.v / 32);
   obdelnik(STRED_X - 1, naBod(y - 5 - ocas), 2, ocas, B.c);
   obdelnik(STRED_X - 2, y - 5, 4, 5, B.c);
   obdelnik(STRED_X - 3, y - 4, 6, 3, B.c);
   obdelnik(STRED_X - 2, y - 4, 1, 2, B.w);
 }
+// Tátova hra: pohled hráče, hrubé bílé bloky jako u odrážecího tenisu
+function kresliMiskuTatova(y) {
+  const w = sirkaMisky(), l = naBod(hra.miska.x - w / 2), stred = Math.max(4, w * NASTAVENI.STRED_PODIL);
+  obdelnik(l, y - 12, w, 4, B.w);
+  obdelnik(l, y - 12, 4, 12, B.w); obdelnik(naBod(l + w - 4), y - 12, 4, 12, B.w);
+  obdelnik(naBod(hra.miska.x - stred / 2), y - 8, stred, 3, B.w);   // výstupek = střed za 3 body
+}
+function kresliSit(od, po) { for (let y = od; y < po; y += 12) obdelnik(STRED_X - 1, y, 2, 6, B.w); }
+function kresliSvetTatova() {
+  const dole = 262;
+  obdelnik(-2, 38, SIRKA + 4, 4, B.w); obdelnik(-2, dole, SIRKA + 4, 4, B.w);
+  obdelnik(-4, 38, 4, dole - 34, B.w); obdelnik(SIRKA, 38, 4, dole - 34, B.w);
+  kresliSit(70, 238);
+  // Velká čísla po stranách sítě: vlevo skóre, vpravo rekord
+  [[hra.skore, 'SKÓRE', 45], [Math.max(rekord, hra.skore), 'REKORD', 135]].forEach(([n, popis, x]) => {
+    text(n, x, 184, B.w, n > 9999 ? 2 : 3); text(popis, x, 214, B.w);
+  });
+  for (const k of hra.kaluze) {   // flek na horní zdi
+    const w = Math.round(k.sirka * Math.min(1, k.zbyva / 2));
+    obdelnik(k.x - w, 42, w * 2, 2, B.w); obdelnik(k.x - Math.floor(w / 2), 44, w, 2, B.w);
+  }
+  kresliMiskuTatova(mapa.miska);
+  // Připravený flusanec čeká dole, jinak letí nahoru
+  const y = naBod(mapa.start - (hra.flusanec ? hra.flusanec.draha : 0));
+  obdelnik(STRED_X - 4, y - 1, 8, 10, B.k); obdelnik(STRED_X - 3, y, 6, 6, B.w);
+  for (const k of hra.kapky) obdelnik(naBod(k.x) - 1, naBod(k.y) - 1, 2, 2, B.w);
+  for (const n of hra.napisy) napisSPodkladem(n.text, n.x, Math.round(n.y), n.barva);
+}
+
 function kresliSvet(posunLavky) {
   kresliLavku(posunLavky);
   for (const k of hra.kaluze) {
@@ -521,6 +578,8 @@ function napisSPodkladem(t, x, y, barva, velikost = 1) {
 // Tlačítka jsou kreslená; dotyková plocha je větší než ikona
 const IKONA_ZVUK = { x: 155, y: 16, s: 25, v: 24 }, IKONA_PAUZA = { x: 129, y: 16, s: 25, v: 24 };
 const POLE = { x: 34, y: 126, s: 112, v: 30 }, ULOZIT = { x: 50, y: 162, s: 80, v: 22 };
+const KARTY = [{ x: 4, y: 184, s: 84, v: 22 }, { x: 92, y: 184, s: 84, v: 22 }];
+const ZMENIT = { x: 40, y: 266, s: 100, v: 20 };
 const uvnitr = (b, p) => p.x >= b.x && p.x < b.x + b.s && p.y >= b.y && p.y < b.y + b.v;
 
 function kresliIkonuZvuku() {
@@ -530,8 +589,10 @@ function kresliIkonuZvuku() {
   else for (let i = 0; i < 5; i++) { obdelnik(x + 8 + i, y + 2 + i, 1, 1, b); obdelnik(x + 12 - i, y + 2 + i, 1, 1, b); }
 }
 function kresliPanel() {
-  text('SKÓRE ' + hra.skore, 5, 8, B.w, 1, 'vlevo');
-  text('REKORD ' + Math.max(rekord, hra.skore), 175, 8, hra.skore > rekord && rekord > 0 ? B.y : B.c, 1, 'vpravo');
+  if (!mapa.cernobila) {   // v Tátově hře je skóre velké přímo na hřišti
+    text('SKÓRE ' + hra.skore, 5, 8, B.w, 1, 'vlevo');
+    text('REKORD ' + Math.max(rekord, hra.skore), 175, 8, hra.skore > rekord && rekord > 0 ? B.y : B.c, 1, 'vpravo');
+  }
   for (let i = 0; i < NASTAVENI.ZIVOTY; i++) {   // životy jsou kapky
     const x = 5 + i * 10, b = i < hra.zivoty ? B.c : B.b;
     obdelnik(x + 3, 21, 1, 2, b);
@@ -544,15 +605,25 @@ function kresliPanel() {
 }
 
 function kresliUvod() {
-  text('FLUSÁNÍ', STRED_X, 50, B.y, 4);
-  // Z názvu ukapává
-  const f = cas % 2.4, kapka = f < 1.2 ? 78 + Math.min(3, f * 3) : 81 + (f - 1.2) ** 2 * 140;
-  if (kapka < 128) { obdelnik(35, naBod(kapka), 3, 4, B.c); obdelnik(36, naBod(kapka) - 2, 1, 2, B.c); }
-  let y = 160;
-  for (const r of zalom('PŮVODNÍ HRA: ' + AUTOR_ORIGINALU + ', ' + ROK_ORIGINALU, 29)) { napisSPodkladem(r, STRED_X, y, B.w); y += 12; }
-  if (blika()) napisSPodkladem('STISKNI MEZERNÍK NEBO ŤUKNI', STRED_X, y + 6, B.g);
-  napisSPodkladem('NEJLEPŠÍ SKÓRE: ' + rekord, STRED_X, y + 22, B.c);
-  if (!dotykove()) napisSPodkladem('P PAUZA   M ZVUK', STRED_X, ZEM_Y + 17, B.w);
+  text('FLUSÁNÍ', STRED_X, 48, B.y, 4);
+  if (mapa.cernobila) {   // malá ukázka místo lávky
+    kresliMiskuTatova(102); kresliSit(106, 130); obdelnik(STRED_X - 3, 132, 6, 6, B.w);
+  } else {                // z názvu ukapává
+    const f = cas % 2.4, kapka = f < 1.2 ? 76 + Math.min(3, f * 3) : 79 + (f - 1.2) ** 2 * 140;
+    if (kapka < 122) { obdelnik(35, naBod(kapka), 3, 4, B.c); obdelnik(36, naBod(kapka) - 2, 1, 2, B.c); }
+  }
+  let y = 147;
+  for (const r of zalom(VENOVANI, 29)) { text(r, STRED_X, y, B.w); y += 11; }
+  text(AUTOR_ORIGINALU, STRED_X, y, B.y);
+  KARTY.forEach((k, i) => {   // výběr mapy
+    const vybrana = MAPY[i] === mapa;
+    obdelnik(k.x, k.y, k.s, k.v, vybrana ? B.y : B.b);
+    if (!vybrana) obdelnik(k.x + 1, k.y + 1, k.s - 2, k.v - 2, B.k);
+    text(i + 1 + ' ' + MAPY[i].nazev, k.x + k.s / 2, k.y + 8, vybrana ? B.k : B.w);
+  });
+  if (blika()) napisSPodkladem('STISKNI MEZERNÍK NEBO ŤUKNI', STRED_X, 214, B.g);
+  napisSPodkladem('NEJLEPŠÍ SKÓRE: ' + rekord, STRED_X, 227, B.c);
+  if (!dotykove()) napisSPodkladem('1/2 MAPA  P PAUZA  M ZVUK', STRED_X, ZEM_Y + 17, B.w);
 }
 function kresliKonec() {
   text('KONEC HRY', STRED_X, 20, B.r, 2);
@@ -569,14 +640,18 @@ function kresliKonec() {
     text('NEJVÝŠ 8 ZNAKŮ', STRED_X, 194, B.b);
     return;
   }
-  text('TOP 10', STRED_X, 116, B.c);
+  text('TOP 10 - ' + mapa.nazev, STRED_X, 114, B.c);
   for (let i = 0; i < 10; i++) {
-    const z = top10[i], y = 132 + i * 12, b = i === hra.poradi ? B.y : z ? B.w : B.b;
+    const z = top10[i], y = 128 + i * 12, b = i === hra.poradi ? B.y : z ? B.w : B.b;
+    if (i === hra.poradi) text('+', 27, y, b);
     text(i + 1 + '.', 47, y, b, 1, 'vpravo');
     text(z ? z.jmeno : '--------', 54, y, b, 1, 'vlevo');
     text(z ? z.skore : '-', 150, y, b, 1, 'vpravo');
   }
-  if (blika()) text('MEZERNÍK NEBO ŤUKNI: ZNOVU', STRED_X, 268, B.g);
+  if (blika()) text('MEZERNÍK NEBO ŤUKNI: ZNOVU', STRED_X, 254, B.g);
+  obdelnik(ZMENIT.x, ZMENIT.y, ZMENIT.s, ZMENIT.v, B.b);
+  obdelnik(ZMENIT.x + 1, ZMENIT.y + 1, ZMENIT.s - 2, ZMENIT.v - 2, B.k);
+  text('ZMĚNIT MAPU', STRED_X, ZMENIT.y + 7, B.w);
 }
 
 const posunKonce = () => Math.floor(oy / 2);   // konec je výš, ať pole nezakryje klávesnice
@@ -592,11 +667,12 @@ function kresli() {
   } else {
     ctx.drawImage(pozadi, 0, 0);
     pocatek(ox, oy);
-    kresliSvet(stav === 'uvod' ? 50 : 0);
+    if (!mapa.cernobila) kresliSvet(stav === 'uvod' ? 44 : 0);
+    else if (stav !== 'uvod') kresliSvetTatova();
     if (stav === 'uvod') kresliUvod();
     if (stav === 'hra' && !hra.uzFlusal) {
       napisSPodkladem('ODHADNI, KDE MISKA BUDE,', STRED_X, 126, B.w);
-      napisSPodkladem('AŽ FLUSANEC DOPADNE!', STRED_X, 139, B.w);
+      napisSPodkladem('AŽ FLUSANEC DOLETÍ!', STRED_X, 139, B.w);
     }
     if (stav === 'pauza') {
       obdelnik(20, 116, 140, 56, B.w); obdelnik(22, 118, 136, 52, B.k);
@@ -635,6 +711,9 @@ window.addEventListener('keydown', e => {
   if (mezernik) e.preventDefault();
   if (e.repeat) return;
   if (mezernik) akce();
+  else if (stav === 'uvod' && (e.code === 'Digit1' || e.code === 'Numpad1' || e.code === 'ArrowLeft')) vyberMapu(0);
+  else if (stav === 'uvod' && (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'ArrowRight')) vyberMapu(1);
+  else if (stav === 'tabulka' && e.code === 'Escape') naUvod();
   else if (e.code === 'KeyP') pauza();
   else if (e.code === 'KeyM') prepniZvuk();
 });
@@ -650,6 +729,11 @@ platno.addEventListener('pointerdown', e => {
     if (casStavu > 0.6 && uvnitr(ULOZIT, { x, y: y - posunKonce() })) ulozJmeno();
     return;
   }
+  if (stav === 'uvod') {   // první ťuknutí na kartu mapu vybere, druhé spustí
+    const i = KARTY.findIndex(k => uvnitr(k, { x, y: y - oy }));
+    if (i >= 0 && MAPY[i] !== mapa) return vyberMapu(i);
+  }
+  if (stav === 'tabulka' && casStavu > 0.6 && uvnitr(ZMENIT, { x, y: y - posunKonce() })) return naUvod();
   akce();
 });
 // Mobilní prohlížeče povolí zvuk až při zvednutí prstu
