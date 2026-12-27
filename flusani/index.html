@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Flusání</title>
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #000;
+    position: fixed; inset: 0;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; touch-action: none; }
+  /* Jemné scanlines přes celou obrazovku */
+  #scanlines {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.22) 2px 3px);
+  }
+  /* Neviditelné pole nad nakresleným rámečkem: vyvolá klávesnici, text kreslí canvas */
+  #jmeno {
+    position: absolute; display: none; opacity: 0; margin: 0; padding: 0; border: 0;
+    font-size: 16px; text-align: center; user-select: text; -webkit-user-select: text;
+  }
+</style>
+</head>
+<body>
+<canvas id="platno" role="img" aria-label="Hra Flusání. Mezerníkem nebo ťuknutím flusni do jezdící misky."></canvas>
+<input id="jmeno" type="text" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters"
+       spellcheck="false" enterkeyhint="done" aria-label="Tvoje přezdívka, nejvýše 8 znaků">
+<div id="scanlines"></div>
+
+<script>
+'use strict';
+
+/* ==================================================================
+   NASTAVENÍ: tady se ladí hra
+   Vzdálenosti jsou v herních pixelech (hřiště je 180 px široké),
+   časy v sekundách.
+   ================================================================== */
+const AUTOR_ORIGINALU = '[JMÉNO TÁTY]';
+const ROK_ORIGINALU   = 'konec 80. let';
+
+const NASTAVENI = {
+  // Hráč
+  ZIVOTY: 5,
+
+  // Flusanec (pád trvá zhruba 1 s)
+  GRAVITACE: 270,            // px/s²
+  POCATECNI_RYCHLOST: 30,    // px/s směrem dolů
+
+  // Miska
+  RYCHLOST_START: 45,        // px/s
+  RYCHLOST_PRIDAVEK: 7,      // o kolik px/s zrychlí
+  RYCHLOST_KAZDYCH: 5,       // po kolika zásazích zrychlí
+  RYCHLOST_MAX: 140,         // strop rychlosti
+  SIRKA_START: 38,           // px
+  SIRKA_MIN: 26,             // hratelné minimum
+  SIRKA_UBYTEK: 0.5,         // o kolik px se zúží každým dalším zásahem
+  UZOVANI_OD: 25,            // od kolika zásahů se zužuje
+  OTOCKY_OD: 15,             // od kolika zásahů nečekaně mění směr
+  OTOCKA_PAUZA_MIN: 3,       // nejkratší doba mezi otočkami
+  OTOCKA_PAUZA_MAX: 7,       // nejdelší doba mezi otočkami
+  OTOCKA_ZA_LETU: false,     // true = zákeřné: otočí se, i když už flusanec letí
+
+  // Body
+  BODY_ZASAH: 1,
+  BODY_STRED: 3,
+  STRED_PODIL: 0.22,         // jak velká část misky se počítá jako střed
+  NASOBICE: [                // od nejvyšší série k nejnižší
+    { odSerie: 6, krat: 3 },
+    { odSerie: 3, krat: 2 },
+  ],
+
+  HLASITOST: 0.07,
+};
+
+// Hodnocení na konci: platí první řádek, na který skóre stačí
+const HODNOCENI = [
+  { od: 350, text: 'PROFESOR FLUSOLOGIE. TÁTA SMEKÁ ČEPICI!' },
+  { od: 200, text: 'LEGENDA! MISKA O TOBĚ PÍŠE PAMĚTI.' },
+  { od: 120, text: 'OLYMPIJSKÝ VÝBOR ZVAŽUJE NOVOU DISCIPLÍNU.' },
+  { od: 60,  text: 'POSTRACH LÁVKY! HOLUBI SI BEROU POZNÁMKY.' },
+  { od: 30,  text: 'SLUŠNÁ SLINA! HLAVNĚ TO NEŘÍKEJ BABIČCE.' },
+  { od: 10,  text: 'UJDE TO. CHODNÍK DĚKUJE ZA UMYTÍ.' },
+  { od: 1,   text: 'MISKA ZŮSTALA SKORO SUCHÁ.' },
+  { od: 0,   text: 'SUCHO V PUSE? DEJ SI LIMONÁDU A ZNOVA!' },
+];
+const HLASKY_VEDLE = ['VEDLE!', 'PLESK!', 'ŠKODA SLIN!', 'CHUDÁK CHODNÍK!', 'MISKA SE SMĚJE!'];
+
+/* ==================================================================
+   VZHLED: paleta 8 barev, písmo a obrázky
+   ================================================================== */
+const B = {
+  k: '#000000', w: '#f4efd8', r: '#e2503f', y: '#f2c33d',
+  g: '#4cb05a', b: '#4358c9', c: '#72d3e3', s: '#eda27c',
+};
+
+// Rozměry herního světa
+const SIRKA = 180, VYSKA = 288;   // nejmenší viditelná plocha
+const STRED_X = 90;               // tady stojí postavička a padá flusanec
+const ZABRADLI_Y = 72, PUSA_Y = 68, MISKA_Y = 236, ZEM_Y = 256;
+
+// Písmo 5x7, každé číslo je jeden řádek bodů
+const PISMO = {
+  A:[14,17,17,31,17,17,17], B:[30,17,17,30,17,17,30], C:[14,17,16,16,16,17,14], D:[30,17,17,17,17,17,30],
+  E:[31,16,16,30,16,16,31], F:[31,16,16,30,16,16,16], G:[14,17,16,23,17,17,14], H:[17,17,17,31,17,17,17],
+  I:[14,4,4,4,4,4,14],      J:[7,2,2,2,2,18,12],      K:[17,18,20,24,20,18,17], L:[16,16,16,16,16,16,31],
+  M:[17,27,21,21,17,17,17], N:[17,25,21,19,17,17,17], O:[14,17,17,17,17,17,14], P:[30,17,17,30,16,16,16],
+  Q:[14,17,17,17,21,18,13], R:[30,17,17,30,20,18,17], S:[15,16,16,14,1,1,30],   T:[31,4,4,4,4,4,4],
+  U:[17,17,17,17,17,17,14], V:[17,17,17,17,17,10,4],  W:[17,17,17,21,21,27,17], X:[17,17,10,4,10,17,17],
+  Y:[17,17,10,4,4,4,4],     Z:[31,1,2,4,8,16,31],
+  0:[14,17,19,21,25,17,14], 1:[4,12,4,4,4,4,14],      2:[14,17,1,6,8,16,31],    3:[31,2,4,2,1,17,14],
+  4:[2,6,10,18,31,2,2],     5:[31,16,30,1,1,17,14],   6:[6,8,16,30,17,17,14],   7:[31,1,2,4,8,8,8],
+  8:[14,17,17,14,17,17,14], 9:[14,17,17,15,1,2,12],
+  ' ':[0,0,0,0,0,0,0], '.':[0,0,0,0,0,12,12], ',':[0,0,0,0,12,4,8], ':':[0,12,12,0,12,12,0],
+  '!':[4,4,4,4,4,0,4], '?':[14,17,1,2,4,0,4], '-':[0,0,0,31,0,0,0], '+':[0,4,4,31,4,4,0],
+  '[':[14,8,8,8,8,8,14], ']':[14,2,2,2,2,2,14], '×':[0,17,10,4,10,17,0], '_':[0,0,0,0,0,0,31],
+  '/':[1,1,2,4,8,16,16], "'":[4,4,8,0,0,0,0], '(':[2,4,8,8,8,4,2], ')':[8,4,2,2,2,4,8],
+};
+// Diakritika se skládá nad základní písmeno: čárka, háček, kroužek, přehláska
+const ZNAMENKA = { '\u0301':[0,2,4], '\u030C':[0,10,4], '\u030A':[4,10,4], '\u0308':[0,0,10] };
+
+// Postavička 16x12 bodů, každý bod je 2x2 herní pixely
+const HLAVA = [
+  '....gggggggg....',
+  '...gggggggggg...',
+  '..gggggggggggg..',
+  '..yssssssssssy..',
+  '..sswkssssKwss..',
+  '.ssssssrrssssss.',
+  '..ssssssssssss..',
+  '..ssssssssssss..',
+  '..ssssssssssss..',
+  '...ssssssssss...',
+  '..rrrrrrrrrrrr..',
+  '.rrwwwwwwwwwwrr.',
+];
+const PUSY = {   // nahrazují řádky 7 a 8
+  klid:   ['..sssskkkkssss..', '..ssssssssssss..'],
+  flus:   ['..sssskkkkssss..', '..sssskkkkssss..'],
+  radost: ['..ssksssssskss..', '..ssskkkkkksss..'],
+  smutek: ['..ssskkkkkksss..', '..ssksssssskss..'],
+};
+
+/* ==================================================================
+   ULOŽIŠTĚ: když localStorage nejde, drží se vše jen v paměti
+   ================================================================== */
+const pamet = {};
+function uloz(klic, hodnota) {
+  pamet[klic] = hodnota;
+  try { localStorage.setItem('flusani.' + klic, JSON.stringify(hodnota)); } catch (e) { /* nevadí */ }
+}
+function nacti(klic, vychozi) {
+  try {
+    const t = localStorage.getItem('flusani.' + klic);
+    if (t !== null) return JSON.parse(t);
+  } catch (e) { /* nevadí */ }
+  return klic in pamet ? pamet[klic] : vychozi;
+}
+const jeSkore = n => Number.isFinite(n) && n >= 0;
+
+let top10 = nacti('top10', []);
+top10 = (Array.isArray(top10) ? top10 : [])
+  .filter(z => z && typeof z.jmeno === 'string' && jeSkore(z.skore))
+  .map(z => ({ jmeno: ocistiJmeno(z.jmeno) || 'ANONYM', skore: z.skore }))
+  .sort((a, b) => b.skore - a.skore).slice(0, 10);
+let rekord = nacti('rekord', 0);
+rekord = Math.max(jeSkore(rekord) ? rekord : 0, top10.length ? top10[0].skore : 0);
+
+/* ==================================================================
+   ZVUK: jednoduché pípání přes Web Audio API
+   ================================================================== */
+let zvukZapnut = nacti('zvuk', true) !== false;
+let audio = null;
+
+// Prohlížeče dovolí zvuk až po akci hráče, proto se volá z ovládání
+function probudZvuk() {
+  if (!zvukZapnut) return;
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  } catch (e) { audio = null; }
+}
+// Jeden tón: frekvence od-do, začátek za "kdy" sekund, délka
+function ton(od, doF, kdy, delka, tvar = 'square', sila = 1) {
+  if (!zvukZapnut || !audio) return;
+  try {
+    const t = audio.currentTime + kdy, o = audio.createOscillator(), h = audio.createGain();
+    o.type = tvar;
+    o.frequency.setValueAtTime(od, t);
+    o.frequency.exponentialRampToValueAtTime(doF, t + delka);
+    h.gain.setValueAtTime(NASTAVENI.HLASITOST * sila, t);
+    h.gain.setValueAtTime(NASTAVENI.HLASITOST * sila, t + delka * 0.7);
+    h.gain.linearRampToValueAtTime(0, t + delka);
+    o.connect(h).connect(audio.destination);
+    o.start(t); o.stop(t + delka + 0.01);
+  } catch (e) { /* bez zvuku se dá hrát taky */ }
+}
+const melodie = (noty, delka) => noty.forEach((f, i) => ton(f, f, i * delka, delka * 0.9));
+const ZVUKY = {
+  start:    () => melodie([262, 330, 392, 523], 0.07),
+  flus:     () => { ton(180, 900, 0, 0.05); ton(900, 260, 0.05, 0.16); },
+  zasah:    () => { ton(330, 330, 0, 0.05); ton(495, 495, 0.05, 0.09); },
+  stred:    () => melodie([523, 659, 784, 1047], 0.055),
+  vedle:    () => { ton(220, 70, 0, 0.25, 'sawtooth'); ton(90, 60, 0.2, 0.12); },
+  rychleji: () => { ton(400, 800, 0.24, 0.08); ton(500, 1000, 0.33, 0.1); },
+  otocka:   () => ton(700, 500, 0, 0.05, 'square', 0.6),
+  konec:    () => { melodie([392, 370, 349, 330], 0.16); ton(165, 82, 0.66, 0.5); },
+};
+function prepniZvuk() {
+  zvukZapnut = !zvukZapnut;
+  uloz('zvuk', zvukZapnut);
+  if (zvukZapnut) { probudZvuk(); ZVUKY.zasah(); }
+  else if (audio) { try { audio.close().catch(() => {}); } catch (e) { /* nevadí */ } audio = null; }
+}
+
+/* ==================================================================
+   HERNÍ LOGIKA
+   ================================================================== */
+// Stavy: 'uvod', 'hra', 'pauza', 'jmeno' (zadání přezdívky), 'tabulka'
+let stav = 'uvod';
+let cas = 0;            // celkový čas pro animace
+let casStavu = 0;       // jak dlouho trvá aktuální stav
+let hra = novaHra();
+
+function novaHra() {
+  return {
+    skore: 0, zivoty: NASTAVENI.ZIVOTY, serie: 0, zasahy: 0,
+    novyRekord: false, poradi: -1,
+    miska: { x: 40, smer: 1, draha: 0, otockaZa: nahodne(NASTAVENI.OTOCKA_PAUZA_MIN, NASTAVENI.OTOCKA_PAUZA_MAX) },
+    flusanec: null,     // { y, v, minul } nebo null: ve vzduchu je vždy jen jeden
+    uzFlusal: false,
+    kapky: [], kaluze: [], napisy: [],
+    oblicej: 'klid', oblicejDo: 0,
+  };
+}
+function nahodne(a, b) { return a + Math.random() * (b - a); }
+function zmenStav(s) { stav = s; casStavu = 0; }
+
+function rychlostMisky() {
+  const stupen = Math.floor(hra.zasahy / NASTAVENI.RYCHLOST_KAZDYCH);
+  return Math.min(NASTAVENI.RYCHLOST_MAX, NASTAVENI.RYCHLOST_START + stupen * NASTAVENI.RYCHLOST_PRIDAVEK);
+}
+function sirkaMisky() {
+  const navic = Math.max(0, hra.zasahy - NASTAVENI.UZOVANI_OD + 1);
+  return Math.max(NASTAVENI.SIRKA_MIN, NASTAVENI.SIRKA_START - navic * NASTAVENI.SIRKA_UBYTEK);
+}
+function nasobic(serie) {
+  const n = NASTAVENI.NASOBICE.find(n => serie >= n.odSerie);
+  return n ? n.krat : 1;
+}
+
+function zacniHru() {
+  hra = novaHra();
+  zmenStav('hra');
+  ZVUKY.start();
+}
+function flusni() {
+  if (stav !== 'hra' || hra.flusanec) return;
+  hra.flusanec = { y: PUSA_Y, v: NASTAVENI.POCATECNI_RYCHLOST, minul: false };
+  hra.uzFlusal = true;
+  nastavOblicej('flus', 0.25);
+  ZVUKY.flus();
+}
+function nastavOblicej(o, naJakDlouho) { hra.oblicej = o; hra.oblicejDo = cas + naJakDlouho; }
+function napis(text, x, y, barva, trvani = 0.9) {
+  const pul = text.length * 3;
+  hra.napisy.push({ text, x: Math.max(pul + 2, Math.min(SIRKA - pul - 2, x)), y, barva, zbyva: trvani });
+}
+function rozstrik(x, y, pocet, barvy) {
+  for (let i = 0; i < pocet; i++) {
+    hra.kapky.push({ x, y, vx: nahodne(-48, 48), vy: nahodne(-95, -30), zbyva: nahodne(0.35, 0.75),
+                     barva: barvy[i % barvy.length] });
+  }
+}
+
+function zasah(odchylka) {
+  hra.flusanec = null;
+  hra.serie++; hra.zasahy++;
+  const stred = odchylka <= sirkaMisky() * NASTAVENI.STRED_PODIL / 2;
+  const krat = nasobic(hra.serie);
+  const body = (stred ? NASTAVENI.BODY_STRED : NASTAVENI.BODY_ZASAH) * krat;
+  hra.skore += body;
+  rozstrik(STRED_X, MISKA_Y, stred ? 18 : 9, stred ? [B.c, B.y, B.w] : [B.c, B.c, B.w]);
+  napis((stred ? 'STŘED! +' : '+') + body, hra.miska.x, MISKA_Y - 18, stred ? B.y : B.w);
+  if (krat > nasobic(hra.serie - 1)) napis('SÉRIE! BODY ×' + krat, STRED_X, 150, B.g, 1.2);
+  nastavOblicej('radost', 0.8);
+  ZVUKY[stred ? 'stred' : 'zasah']();
+  if (hra.zasahy % NASTAVENI.RYCHLOST_KAZDYCH === 0 && rychlostMisky() < NASTAVENI.RYCHLOST_MAX) {
+    napis('MISKA ZRYCHLUJE!', STRED_X, 134, B.r, 1.2);
+    ZVUKY.rychleji();
+  }
+}
+function vedle() {
+  hra.flusanec = null;
+  hra.serie = 0; hra.zivoty--;
+  hra.kaluze.push({ x: STRED_X + Math.round(nahodne(-5, 5)), sirka: Math.round(nahodne(9, 14)), zbyva: 7 });
+  rozstrik(STRED_X, ZEM_Y - 1, 7, [B.c]);
+  nastavOblicej('smutek', 1);
+  if (hra.zivoty <= 0) { konecHry(); return; }
+  napis(HLASKY_VEDLE[Math.floor(Math.random() * HLASKY_VEDLE.length)], STRED_X, MISKA_Y - 26, B.r, 1.1);
+  ZVUKY.vedle();
+}
+function konecHry() {
+  hra.novyRekord = hra.skore > rekord;
+  if (hra.novyRekord) { rekord = hra.skore; uloz('rekord', rekord); }
+  const doTabulky = hra.skore > 0 && (top10.length < 10 || hra.skore > top10[9].skore);
+  poleJmeno.value = '';
+  zmenStav(doTabulky ? 'jmeno' : 'tabulka');
+  ZVUKY.konec();
+}
+function ulozJmeno() {
+  if (stav !== 'jmeno') return;
+  const zaznam = { jmeno: ocistiJmeno(poleJmeno.value).trim() || 'ANONYM', skore: hra.skore };
+  top10.push(zaznam);
+  top10.sort((a, b) => b.skore - a.skore);   // řazení je stabilní, dřívější výsledek má přednost
+  top10 = top10.slice(0, 10);
+  hra.poradi = top10.indexOf(zaznam);
+  uloz('top10', top10);
+  zmenStav('tabulka');
+  schovejPole();
+  ZVUKY.zasah();
+}
+// Velká písmena, jen znaky, které umí naše písmo, nejvýš 8
+function ocistiJmeno(t) {
+  return Array.from(t.normalize('NFC').toUpperCase()).filter(z => {
+    const [zaklad, znamenko] = z.normalize('NFD');
+    return PISMO[zaklad] && (!znamenko || ZNAMENKA[znamenko]);
+  }).join('').trimStart().slice(0, 8);
+}
+
+function posunMisku(dt) {
+  const m = hra.miska, okraj = sirkaMisky() / 2 + 2, dx = rychlostMisky() * dt;
+  m.x += m.smer * dx;
+  m.draha += m.smer * dx;
+  if (m.x <= okraj) { m.x = okraj; m.smer = 1; }
+  if (m.x >= SIRKA - okraj) { m.x = SIRKA - okraj; m.smer = -1; }
+
+  // Nečekaná otočka; čas do ní běží, jen když je dovolená
+  if (stav !== 'hra' || hra.zasahy < NASTAVENI.OTOCKY_OD) return;
+  if (hra.flusanec && !NASTAVENI.OTOCKA_ZA_LETU) return;
+  m.otockaZa -= dt;
+  const dostMista = m.x > okraj + 15 && m.x < SIRKA - okraj - 15;
+  if (m.otockaZa <= 0 && dostMista) {
+    m.smer *= -1;
+    m.otockaZa = nahodne(NASTAVENI.OTOCKA_PAUZA_MIN, NASTAVENI.OTOCKA_PAUZA_MAX);
+    ZVUKY.otocka();
+  }
+}
+function posunFlusanec(dt) {
+  const f = hra.flusanec;
+  if (!f) return;
+  f.y += f.v * dt + NASTAVENI.GRAVITACE * dt * dt / 2;
+  f.v += NASTAVENI.GRAVITACE * dt;
+  if (!f.minul && f.y >= MISKA_Y) {
+    const odchylka = Math.abs(hra.miska.x - STRED_X);
+    if (odchylka <= sirkaMisky() / 2 + 1) zasah(odchylka); else f.minul = true;
+  } else if (f.y >= ZEM_Y) vedle();
+}
+// Jeden krok simulace
+function krok(dt) {
+  posunMisku(dt);
+  if (stav === 'hra') posunFlusanec(dt);
+  for (const k of hra.kapky) { k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 260 * dt; k.zbyva -= dt; }
+  for (const n of hra.napisy) { n.y -= 12 * dt; n.zbyva -= dt; }
+  for (const k of hra.kaluze) k.zbyva -= dt;
+  hra.kapky = hra.kapky.filter(k => k.zbyva > 0 && k.y < ZEM_Y + 1);
+  hra.napisy = hra.napisy.filter(n => n.zbyva > 0);
+  hra.kaluze = hra.kaluze.filter(k => k.zbyva > 0);
+}
+
+/* ==================================================================
+   KRESLENÍ
+   ================================================================== */
+const platno = document.getElementById('platno');
+const ctx = platno.getContext('2d');
+const pozadi = document.createElement('canvas');
+const poleJmeno = document.getElementById('jmeno');
+let zvetseni = 2, cssPixel = 1;   // bodů displeje na herní pixel, CSS pixelů na herní pixel
+let W = SIRKA, H = VYSKA;         // viditelná plocha v herních pixelech
+let ox = 0, oy = 0;               // posun hřiště do středu obrazovky
+let sirkaOkna = 0;
+
+function rozvrzeni() {
+  const dpr = window.devicePixelRatio || 1, w = window.innerWidth * dpr, h = window.innerHeight * dpr;
+  sirkaOkna = window.innerWidth;
+  // Celočíselné zvětšení drží ostré pixely, zbylé místo vyplní kulisy
+  zvetseni = Math.max(1, Math.floor(Math.min(w / SIRKA, h / VYSKA)));
+  cssPixel = zvetseni / dpr;
+  W = Math.max(SIRKA, Math.ceil(w / zvetseni));
+  H = Math.max(VYSKA, Math.ceil(h / zvetseni));
+  ox = Math.floor((W - SIRKA) / 2);
+  oy = Math.floor((H - VYSKA) / 2);
+  platno.width = W * zvetseni; platno.height = H * zvetseni;
+  platno.style.width = W * cssPixel + 'px'; platno.style.height = H * cssPixel + 'px';
+  nakresliPozadi();
+}
+
+function obdelnik(x, y, s, v, barva) { ctx.fillStyle = barva; ctx.fillRect(x, y, s, v); }
+// Zaokrouhlení na skutečný bod displeje: pohyb je plynulý a hrany ostré
+const naBod = n => Math.round(n * zvetseni) / zvetseni;
+
+function text(t, x, y, barva, velikost = 1, zarovnani = 'stred') {
+  const znaky = Array.from(String(t).normalize('NFC').toUpperCase());
+  const sirka = (znaky.length * 6 - 1) * velikost;
+  if (zarovnani === 'stred') x = Math.round(x - sirka / 2);
+  if (zarovnani === 'vpravo') x -= sirka;
+  ctx.fillStyle = barva;
+  for (const znak of znaky) {
+    const [zaklad, znamenko] = znak.normalize('NFD');
+    radkyBodu(PISMO[zaklad] || PISMO['?'], x, y, velikost);
+    if (ZNAMENKA[znamenko]) radkyBodu(ZNAMENKA[znamenko], x, y - 4 * velikost, velikost);
+    x += 6 * velikost;
+  }
+}
+function radkyBodu(radky, x, y, v) {
+  radky.forEach((bity, r) => {
+    for (let s = 0; s < 5; s++) if (bity & (16 >> s)) ctx.fillRect(x + s * v, y + r * v, v, v);
+  });
+}
+function zalom(t, max) {
+  const radky = [''];
+  for (const slovo of t.split(' ')) {
+    const posledni = radky[radky.length - 1];
+    if (posledni && (posledni + ' ' + slovo).length > max) radky.push(slovo);
+    else radky[radky.length - 1] = posledni ? posledni + ' ' + slovo : slovo;
+  }
+  return radky;
+}
+const blika = () => Math.floor(cas * 1.8) % 2 === 0;
+
+// Neměnné pozadí (hvězdy, sídliště, zem) se kreslí jen při změně velikosti
+function nakresliPozadi() {
+  pozadi.width = W; pozadi.height = H;
+  const c = pozadi.getContext('2d');
+  const o = (x, y, s, v, b) => { c.fillStyle = b; c.fillRect(x, y, s, v); };
+  let seminko = 1987;
+  const nah = () => (seminko = (seminko * 16807) % 2147483647) / 2147483647;
+  o(0, 0, W, H, B.k);
+  for (let i = 0; i < W * H / 1500; i++) o(Math.floor(nah() * W), Math.floor(nah() * (oy + 200)), 1, 1, nah() < 0.7 ? B.b : B.w);
+  const zem = oy + ZEM_Y;
+  for (let x = -6; x < W;) {   // paneláky
+    const s = 20 + Math.floor(nah() * 4) * 6, v = 18 + Math.floor(nah() * 4) * 8, y = zem - v;
+    o(x, y, s, v, B.b); o(x + 1, y + 1, s - 2, v, B.k);
+    for (let r = y + 4; r < zem - 5; r += 8)
+      for (let k = x + 4; k < x + s - 4; k += 6) o(k, r, 2, 3, nah() < 0.16 ? B.y : B.b);
+    x += s + Math.floor(nah() * 8);
+  }
+  o(0, zem, W, H - zem, B.k); o(0, zem, W, 2, B.g);
+  for (let y = zem + 5; y < H; y += 5)
+    for (let i = 0; i < W / 14; i++) o(Math.floor(nah() * W), y, 2 + Math.floor(nah() * 4), 1, B.g);
+  for (const x of [ox - 4, ox + SIRKA]) {   // patníky, mezi kterými miska jezdí
+    o(x, zem - 12, 4, 12, B.w); o(x, zem - 9, 4, 3, B.r);
+  }
+}
+
+function kresliLavku(dy) {
+  const y = ZABRADLI_Y + dy;
+  // Tričko a hlava jsou za zábradlím
+  obdelnik(STRED_X - 13, y, 26, 18, B.r);
+  for (let r = y + 1; r < y + 18; r += 6) obdelnik(STRED_X - 13, r, 26, 2, B.w);
+  const o = cas < hra.oblicejDo ? hra.oblicej : 'klid', mrk = cas % 3.4 < 0.13;
+  HLAVA.forEach((radek, r) => {
+    if (r === 7 || r === 8) radek = PUSY[o][r - 7];
+    if (r === 4 && mrk) radek = radek.replace('wk', 'kk').replace('Kw', 'kk');
+    Array.from(radek).forEach((z, s) => {
+      if (z !== '.') obdelnik(STRED_X - 16 + s * 2, y - 22 + r * 2, 2, 2, B[z.toLowerCase()]);
+    });
+  });
+  for (let x = STRED_X % 12 - 12 * Math.ceil(ox / 12 + 1); x < W; x += 12) obdelnik(x, y, 2, 18, B.b);
+  obdelnik(-ox, y, W, 3, B.b);
+  obdelnik(-ox, y + 18, W, 4, B.b);
+  for (let x = -ox + 3; x < W; x += 8) obdelnik(x, y + 19, 3, 1, B.k);
+  obdelnik(STRED_X - 21, y - 2, 7, 5, B.s); obdelnik(STRED_X + 14, y - 2, 7, 5, B.s);   // ruce
+}
+function kresliMisku() {
+  const m = hra.miska, w = sirkaMisky(), x = naBod(m.x), l = x - w / 2, y = MISKA_Y;
+  const stred = Math.max(4, w * NASTAVENI.STRED_PODIL);
+  [2, 4, 6, 10, 14].forEach((zuzeni, i) => obdelnik(naBod(l + zuzeni / 2), y + 2 + i * 2, w - zuzeni, 2, i === 1 ? B.r : B.w));
+  obdelnik(naBod(l), y, w, 2, B.w);
+  obdelnik(naBod(x - stred / 2), y, stred, 4, B.y);          // žlutý střed za 3 body
+  obdelnik(naBod(x - w * 0.36), y + 12, w * 0.72, 2, B.r);   // vozíček
+  for (const strana of [-1, 1]) {
+    const kx = naBod(x + strana * w * 0.25);
+    obdelnik(kx - 2, y + 14, 4, 6, B.c); obdelnik(kx - 3, y + 15, 6, 4, B.c);
+    const uhel = Math.floor(m.draha / 4) & 3;                // točící se kolečka
+    obdelnik(kx + [-2, 0, 0, -2][uhel], y + [15, 15, 17, 17][uhel], 2, 2, B.k);
+  }
+}
+function kresliFlusanec() {
+  const f = hra.flusanec;
+  if (!f) return;
+  const y = naBod(f.y), ocas = Math.min(8, f.v / 32);
+  obdelnik(STRED_X - 1, naBod(y - 5 - ocas), 2, ocas, B.c);
+  obdelnik(STRED_X - 2, y - 5, 4, 5, B.c);
+  obdelnik(STRED_X - 3, y - 4, 6, 3, B.c);
+  obdelnik(STRED_X - 2, y - 4, 1, 2, B.w);
+}
+function kresliSvet(posunLavky) {
+  kresliLavku(posunLavky);
+  for (const k of hra.kaluze) {
+    const w = Math.round(k.sirka * Math.min(1, k.zbyva / 2));
+    obdelnik(k.x - w, ZEM_Y - 1, w * 2, 2, B.c); obdelnik(k.x - w + 3, ZEM_Y + 1, Math.max(0, w * 2 - 6), 1, B.c);
+    obdelnik(k.x - Math.floor(w / 2), ZEM_Y - 1, Math.min(4, w), 1, B.w);
+  }
+  const zaMiskou = hra.flusanec && hra.flusanec.minul;
+  if (zaMiskou) kresliFlusanec();
+  kresliMisku();
+  if (!zaMiskou) kresliFlusanec();
+  for (const k of hra.kapky) obdelnik(naBod(k.x) - 1, naBod(k.y) - 1, 2, 2, k.barva);
+  for (const n of hra.napisy) napisSPodkladem(n.text, n.x, Math.round(n.y), n.barva);
+}
+function napisSPodkladem(t, x, y, barva, velikost = 1) {
+  const s = t.length * 6 * velikost + 3;
+  obdelnik(Math.round(x - s / 2), y - 5 * velikost, s, 13 * velikost, B.k);
+  text(t, x, y, barva, velikost);
+}
+
+// Tlačítka jsou kreslená; dotyková plocha je větší než ikona
+const IKONA_ZVUK = { x: 155, y: 16, s: 25, v: 24 }, IKONA_PAUZA = { x: 129, y: 16, s: 25, v: 24 };
+const POLE = { x: 34, y: 126, s: 112, v: 30 }, ULOZIT = { x: 50, y: 162, s: 80, v: 22 };
+const uvnitr = (b, p) => p.x >= b.x && p.x < b.x + b.s && p.y >= b.y && p.y < b.y + b.v;
+
+function kresliIkonuZvuku() {
+  const x = 163, y = 21, b = zvukZapnut ? B.w : B.r;
+  obdelnik(x, y + 3, 3, 4, b); obdelnik(x + 3, y + 2, 1, 6, b); obdelnik(x + 4, y + 1, 1, 8, b); obdelnik(x + 5, y, 1, 10, b);
+  if (zvukZapnut) { obdelnik(x + 8, y + 3, 1, 4, b); obdelnik(x + 10, y + 1, 1, 8, b); }
+  else for (let i = 0; i < 5; i++) { obdelnik(x + 8 + i, y + 2 + i, 1, 1, b); obdelnik(x + 12 - i, y + 2 + i, 1, 1, b); }
+}
+function kresliPanel() {
+  text('SKÓRE ' + hra.skore, 5, 8, B.w, 1, 'vlevo');
+  text('REKORD ' + Math.max(rekord, hra.skore), 175, 8, hra.skore > rekord && rekord > 0 ? B.y : B.c, 1, 'vpravo');
+  for (let i = 0; i < NASTAVENI.ZIVOTY; i++) {   // životy jsou kapky
+    const x = 5 + i * 10, b = i < hra.zivoty ? B.c : B.b;
+    obdelnik(x + 3, 21, 1, 2, b);
+    if (i < hra.zivoty) { obdelnik(x + 2, 23, 3, 2, b); obdelnik(x + 1, 25, 5, 4, b); obdelnik(x + 2, 29, 3, 1, b); obdelnik(x + 2, 26, 1, 2, B.w); }
+    else obdelnik(x + 2, 25, 3, 3, b);
+  }
+  const n = nasobic(hra.serie);
+  text('×' + n, STRED_X, 19, [B.b, B.b, B.g, B.y][n] || B.y, 2);
+  obdelnik(139, 21, 3, 10, B.w); obdelnik(145, 21, 3, 10, B.w);
+}
+
+function kresliUvod() {
+  text('FLUSÁNÍ', STRED_X, 50, B.y, 4);
+  // Z názvu ukapává
+  const f = cas % 2.4, kapka = f < 1.2 ? 78 + Math.min(3, f * 3) : 81 + (f - 1.2) ** 2 * 140;
+  if (kapka < 128) { obdelnik(35, naBod(kapka), 3, 4, B.c); obdelnik(36, naBod(kapka) - 2, 1, 2, B.c); }
+  let y = 160;
+  for (const r of zalom('PŮVODNÍ HRA: ' + AUTOR_ORIGINALU + ', ' + ROK_ORIGINALU, 29)) { napisSPodkladem(r, STRED_X, y, B.w); y += 12; }
+  if (blika()) napisSPodkladem('STISKNI MEZERNÍK NEBO ŤUKNI', STRED_X, y + 6, B.g);
+  napisSPodkladem('NEJLEPŠÍ SKÓRE: ' + rekord, STRED_X, y + 22, B.c);
+  if (!dotykove()) napisSPodkladem('P PAUZA   M ZVUK', STRED_X, ZEM_Y + 17, B.w);
+}
+function kresliKonec() {
+  text('KONEC HRY', STRED_X, 20, B.r, 2);
+  text('SKÓRE ' + hra.skore, STRED_X, 46, B.y, 2);
+  zalom(HODNOCENI.find(h => hra.skore >= h.od).text, 27).forEach((r, i) => text(r, STRED_X, 70 + i * 12, B.w));
+  if (hra.novyRekord && blika()) text('NOVÝ REKORD!', STRED_X, 98, B.g);
+  if (stav === 'jmeno') {
+    text('TVOJE PŘEZDÍVKA:', STRED_X, 116, B.c);
+    obdelnik(POLE.x, POLE.y, POLE.s, POLE.v, B.b); obdelnik(POLE.x + 2, POLE.y + 2, POLE.s - 4, POLE.v - 4, B.k);
+    const j = ocistiJmeno(poleJmeno.value), kurzor = j.length < 8 && blika() ? '_' : '';
+    text(j + kurzor, POLE.x + 9, POLE.y + 11, B.w, 2, 'vlevo');
+    obdelnik(ULOZIT.x, ULOZIT.y, ULOZIT.s, ULOZIT.v, B.g);
+    text('ULOŽIT', STRED_X, ULOZIT.y + 9, B.k);
+    text('NEJVÝŠ 8 ZNAKŮ', STRED_X, 194, B.b);
+    return;
+  }
+  text('TOP 10', STRED_X, 116, B.c);
+  for (let i = 0; i < 10; i++) {
+    const z = top10[i], y = 132 + i * 12, b = i === hra.poradi ? B.y : z ? B.w : B.b;
+    text(i + 1 + '.', 47, y, b, 1, 'vpravo');
+    text(z ? z.jmeno : '--------', 54, y, b, 1, 'vlevo');
+    text(z ? z.skore : '-', 150, y, b, 1, 'vpravo');
+  }
+  if (blika()) text('MEZERNÍK NEBO ŤUKNI: ZNOVU', STRED_X, 268, B.g);
+}
+
+const posunKonce = () => Math.floor(oy / 2);   // konec je výš, ať pole nezakryje klávesnice
+const jeKonec = () => stav === 'jmeno' || stav === 'tabulka';
+
+function kresli() {
+  const pocatek = (x, y) => ctx.setTransform(zvetseni, 0, 0, zvetseni, x * zvetseni, y * zvetseni);
+  ctx.imageSmoothingEnabled = false;
+  pocatek(0, 0);
+  if (jeKonec()) {
+    obdelnik(0, 0, W, H, B.k);
+    pocatek(ox, posunKonce()); kresliKonec();
+  } else {
+    ctx.drawImage(pozadi, 0, 0);
+    pocatek(ox, oy);
+    kresliSvet(stav === 'uvod' ? 50 : 0);
+    if (stav === 'uvod') kresliUvod();
+    if (stav === 'hra' && !hra.uzFlusal) {
+      napisSPodkladem('ODHADNI, KDE MISKA BUDE,', STRED_X, 126, B.w);
+      napisSPodkladem('AŽ FLUSANEC DOPADNE!', STRED_X, 139, B.w);
+    }
+    if (stav === 'pauza') {
+      obdelnik(20, 116, 140, 56, B.w); obdelnik(22, 118, 136, 52, B.k);
+      text('PAUZA', STRED_X, 130, B.y, 2);
+      if (blika()) text('P NEBO ŤUKNI: DÁL', STRED_X, 154, B.w);
+    }
+    pocatek(ox, 0);
+    if (stav !== 'uvod') kresliPanel();
+  }
+  pocatek(ox, 0); kresliIkonuZvuku();
+}
+
+/* ==================================================================
+   OVLÁDÁNÍ
+   ================================================================== */
+function pauza() {
+  if (stav === 'hra') stav = 'pauza';
+  else if (stav === 'pauza') stav = 'hra';
+}
+function akce() {
+  if (stav === 'uvod') zacniHru();
+  else if (stav === 'hra') flusni();
+  else if (stav === 'pauza') pauza();
+  else if (stav === 'tabulka' && casStavu > 0.6) zacniHru();   // krátká pojistka proti překlepnutí
+}
+
+window.addEventListener('keydown', e => {
+  probudZvuk();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (stav === 'jmeno') {
+    if (e.key === 'Enter' && !e.isComposing && !e.repeat) { e.preventDefault(); ulozJmeno(); }
+    else if (document.activeElement !== poleJmeno && casStavu > 0.6) ukazPole(true);
+    return;
+  }
+  const mezernik = e.code === 'Space' || e.key === ' ';
+  if (mezernik) e.preventDefault();
+  if (e.repeat) return;
+  if (mezernik) akce();
+  else if (e.code === 'KeyP') pauza();
+  else if (e.code === 'KeyM') prepniZvuk();
+});
+
+platno.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  probudZvuk();
+  const x = e.clientX / cssPixel - ox, y = e.clientY / cssPixel;
+  if (uvnitr(IKONA_ZVUK, { x, y })) return prepniZvuk();
+  if (stav === 'hra' && uvnitr(IKONA_PAUZA, { x, y })) return pauza();
+  if (stav === 'jmeno') {
+    if (casStavu > 0.6 && uvnitr(ULOZIT, { x, y: y - posunKonce() })) ulozJmeno();
+    return;
+  }
+  akce();
+});
+// Mobilní prohlížeče povolí zvuk až při zvednutí prstu
+window.addEventListener('pointerup', probudZvuk);
+window.addEventListener('touchend', probudZvuk);
+window.addEventListener('contextmenu', e => { if (e.target === platno) e.preventDefault(); });
+
+// Automatická pauza při odchodu z okna
+const odchod = () => { if (stav === 'hra') stav = 'pauza'; };
+window.addEventListener('blur', odchod);
+document.addEventListener('visibilitychange', () => { if (document.hidden) odchod(); });
+
+/* ---- Pole pro přezdívku ---- */
+const dotykove = () => window.matchMedia('(pointer: coarse)').matches;
+function ukazPole(zaostrit) {
+  const s = poleJmeno.style;
+  s.display = 'block';
+  s.left = (ox + POLE.x) * cssPixel + 'px'; s.top = (posunKonce() + POLE.y) * cssPixel + 'px';
+  s.width = POLE.s * cssPixel + 'px'; s.height = POLE.v * cssPixel + 'px';
+  if (zaostrit) poleJmeno.focus({ preventScroll: true });
+}
+function schovejPole() { poleJmeno.blur(); poleJmeno.style.display = 'none'; }
+poleJmeno.addEventListener('input', e => {
+  if (e.isComposing) return;
+  const cisty = ocistiJmeno(poleJmeno.value);
+  if (cisty !== poleJmeno.value) poleJmeno.value = cisty;
+});
+poleJmeno.addEventListener('blur', () => { window.scrollTo(0, 0); setTimeout(zmenaVelikosti, 0); });
+
+function zmenaVelikosti() {
+  // Vysunutá klávesnice telefonu nesmí hru zmenšit
+  if (dotykove() && document.activeElement === poleJmeno && window.innerWidth === sirkaOkna) return;
+  rozvrzeni();
+  if (poleJmeno.style.display === 'block') ukazPole(false);
+}
+window.addEventListener('resize', zmenaVelikosti);
+
+/* ==================================================================
+   HLAVNÍ SMYČKA: pevný krok simulace, takže rychlost nezávisí na FPS
+   ================================================================== */
+const KROK = 1 / 240;
+let minule = 0, zbytek = 0;
+function smycka(ted) {
+  const dt = Math.min(0.1, Math.max(0, (ted - minule) / 1000));
+  minule = ted;
+  if (stav !== 'pauza') {
+    zbytek += dt;
+    while (zbytek >= KROK) { cas += KROK; casStavu += KROK; krok(KROK); zbytek -= KROK; }
+  } else cas += dt;   // ať v pauze dál bliká nápis
+  if (stav === 'jmeno' && casStavu > 0.6 && poleJmeno.style.display !== 'block') ukazPole(!dotykove());
+  kresli();
+  requestAnimationFrame(smycka);
+}
+rozvrzeni();
+requestAnimationFrame(t => { minule = t; smycka(t); });
+</script>
+</body>
+</html>

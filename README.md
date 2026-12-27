@@ -26,3 +26,7 @@ npm run build     # statický build do dist/
 - [ ] Milník 4: obchod
 - [ ] Milník 5: akční karty a bonusy
 - [ ] Milník 6: ukládání a dotáhnutí
+
+## Další hry ve sbírce
+
+- [`flusani/index.html`](flusani/index.html) – retro hra Flusání, jeden soubor bez závislostí. Spustíš ji dvojklikem, obtížnost se ladí v `NASTAVENI` na začátku skriptu.
