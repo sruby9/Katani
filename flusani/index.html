@@ -55,9 +55,9 @@ const NASTAVENI = {
   ZIVOTY: 5,
 
   // Flusanec (let trvá na obou mapách zhruba 1 s)
-  GRAVITACE: 270,            // px/s², mapa Lávka
-  POCATECNI_RYCHLOST: 30,    // px/s směrem dolů, mapa Lávka
-  RYCHLOST_TATOVA: 182,      // px/s směrem nahoru, Tátova hra (letí rovnoměrně)
+  GRAVITACE: 270,            // px/s², Verze 12/26
+  POCATECNI_RYCHLOST: 30,    // px/s směrem dolů, Verze 12/26
+  RYCHLOST_TATOVA: 182,      // px/s směrem nahoru, Původní hra (letí rovnoměrně)
 
   // Miska
   RYCHLOST_START: 45,        // px/s
@@ -114,9 +114,9 @@ const ZABRADLI_Y = 72;
 // Mapy: odkud flusanec letí (start), kde je okraj misky a kam dopadne při minutí (konec).
 // smer: 1 = letí dolů, -1 = letí nahoru. pripona odděluje rekordy v úložišti.
 const MAPY = [
-  { nazev: 'LÁVKA', pripona: '', smer: 1, start: 68, miska: 236, konec: 256,
+  { nazev: 'VERZE 12/26', pripona: '', smer: 1, start: 68, miska: 236, konec: 256,
     rychlost: NASTAVENI.POCATECNI_RYCHLOST, gravitace: NASTAVENI.GRAVITACE, cernobila: false },
-  { nazev: 'TÁTOVA HRA', pripona: '-tatova', smer: -1, start: 246, miska: 62, konec: 42,
+  { nazev: 'PŮVODNÍ HRA', pripona: '-tatova', smer: -1, start: 246, miska: 62, konec: 42,
     rychlost: NASTAVENI.RYCHLOST_TATOVA, gravitace: 0, cernobila: true },
 ];
 const ZEM_Y = MAPY[0].konec, MISKA_Y = MAPY[0].miska;
@@ -431,7 +431,7 @@ function rozvrzeni() {
   nakresliPozadi();
 }
 
-// Tátova hra je černobílá: každá barva kromě černé se změní na bílou
+// Původní hra je černobílá: každá barva kromě černé se změní na bílou
 const odstin = barva => mapa.cernobila && barva !== B.k ? B.w : barva;
 function obdelnik(x, y, s, v, barva) { ctx.fillStyle = odstin(barva); ctx.fillRect(x, y, s, v); }
 // Zaokrouhlení na skutečný bod displeje: pohyb je plynulý a hrany ostré
@@ -534,7 +534,7 @@ function kresliFlusanec() {
   obdelnik(STRED_X - 3, y - 4, 6, 3, B.c);
   obdelnik(STRED_X - 2, y - 4, 1, 2, B.w);
 }
-// Tátova hra: pohled hráče, hrubé bílé bloky jako u odrážecího tenisu
+// Původní hra: pohled hráče, hrubé bílé bloky jako u odrážecího tenisu
 function kresliMiskuTatova(y) {
   const w = sirkaMisky(), l = naBod(hra.miska.x - w / 2), stred = Math.max(4, w * NASTAVENI.STRED_PODIL);
   obdelnik(l, y - 12, w, 4, B.w);
@@ -597,7 +597,7 @@ function kresliIkonuZvuku() {
   else for (let i = 0; i < 5; i++) { obdelnik(x + 8 + i, y + 2 + i, 1, 1, b); obdelnik(x + 12 - i, y + 2 + i, 1, 1, b); }
 }
 function kresliPanel() {
-  if (!mapa.cernobila) {   // v Tátově hře je skóre velké přímo na hřišti
+  if (!mapa.cernobila) {   // v Původní hře je skóre velké přímo na hřišti
     text('SKÓRE ' + hra.skore, 5, 8, B.w, 1, 'vlevo');
     text('REKORD ' + Math.max(rekord, hra.skore), 175, 8, hra.skore > rekord && rekord > 0 ? B.y : B.c, 1, 'vpravo');
   }
@@ -635,7 +635,7 @@ function kresliUvod() {
   });
   if (blika()) napisSPodkladem('STISKNI MEZERNÍK NEBO ŤUKNI', STRED_X, 214, B.g);
   napisSPodkladem('NEJLEPŠÍ SKÓRE: ' + rekord, STRED_X, 227, B.c);
-  if (!dotykove()) napisSPodkladem('1/2 MAPA  P PAUZA  M ZVUK', STRED_X, ZEM_Y + 17, B.w);
+  if (!dotykove()) napisSPodkladem('1/2 VERZE  P PAUZA  M ZVUK', STRED_X, ZEM_Y + 17, B.w);
 }
 function kresliKonec() {
   text('KONEC HRY', STRED_X, 20, B.r, 2);
@@ -663,7 +663,7 @@ function kresliKonec() {
   if (blika()) text('MEZERNÍK NEBO ŤUKNI: ZNOVU', STRED_X, 254, B.g);
   obdelnik(ZMENIT.x, ZMENIT.y, ZMENIT.s, ZMENIT.v, B.b);
   obdelnik(ZMENIT.x + 1, ZMENIT.y + 1, ZMENIT.s - 2, ZMENIT.v - 2, B.k);
-  text('ZMĚNIT MAPU', STRED_X, ZMENIT.y + 7, B.w);
+  text('ZMĚNIT VERZI', STRED_X, ZMENIT.y + 7, B.w);
 }
 
 const posunKonce = () => Math.floor(oy / 2);   // konec je výš, ať pole nezakryje klávesnice
