@@ -7,10 +7,10 @@
 <title>Flusání</title>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <!-- Náhled odkazu při sdílení; hra sama obrázek nepotřebuje -->
-<meta name="description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou naprogramoval Pavel Šrubař ve svých nejlepších letech.">
+<meta name="description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou v Basicu na Commodoru 64 naprogramoval Pavel Šrubař ve svých nejlepších letech.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Flusání">
-<meta property="og:description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou naprogramoval Pavel Šrubař ve svých nejlepších letech.">
+<meta property="og:description" content="Miska jezdí, ty flušeš. Inspirováno hrou, kterou v Basicu na Commodoru 64 naprogramoval Pavel Šrubař ve svých nejlepších letech.">
 <meta property="og:url" content="https://sruby9.github.io/flusani/">
 <meta property="og:image" content="https://sruby9.github.io/flusani/nahled.png">
 <style>
@@ -47,8 +47,9 @@
    Vzdálenosti jsou v herních pixelech (hřiště je 180 px široké),
    časy v sekundách.
    ================================================================== */
+// Vlnovka ve věnování je pevná mezera: slova kolem ní zůstanou na stejném řádku
 const AUTOR_ORIGINALU = 'Pavel Šrubař';
-const VENOVANI        = `Inspirováno hrou, kterou naprogramoval ${AUTOR_ORIGINALU} ve svých nejlepších letech`;
+const VENOVANI        = `Inspirováno hrou, kterou v~Basicu na Commodoru 64 naprogramoval ${AUTOR_ORIGINALU} ve svých nejlepších letech`;
 
 const NASTAVENI = {
   // Hráč
@@ -462,7 +463,7 @@ function zalom(t, max) {
     if (posledni && (posledni + ' ' + slovo).length > max) radky.push(slovo);
     else radky[radky.length - 1] = posledni ? posledni + ' ' + slovo : slovo;
   }
-  return radky;
+  return radky.map(r => r.replace(/~/g, ' '));
 }
 const blika = () => Math.floor(cas * 1.8) % 2 === 0;
 
@@ -615,12 +616,12 @@ function kresliPanel() {
 function kresliUvod() {
   text('FLUSÁNÍ', STRED_X, 48, B.y, 4);
   if (mapa.cernobila) {   // malá ukázka místo lávky
-    kresliMiskuTatova(102); kresliSit(106, 130); obdelnik(STRED_X - 3, 132, 6, 6, B.w);
+    kresliMiskuTatova(96); kresliSit(100, 124); obdelnik(STRED_X - 3, 126, 6, 6, B.w);
   } else {                // z názvu ukapává
     const f = cas % 2.4, kapka = f < 1.2 ? 76 + Math.min(3, f * 3) : 79 + (f - 1.2) ** 2 * 140;
-    if (kapka < 122) { obdelnik(35, naBod(kapka), 3, 4, B.c); obdelnik(36, naBod(kapka) - 2, 1, 2, B.c); }
+    if (kapka < 114) { obdelnik(35, naBod(kapka), 3, 4, B.c); obdelnik(36, naBod(kapka) - 2, 1, 2, B.c); }
   }
-  let y = 147;
+  let y = 140;
   for (const r of zalom(VENOVANI, 28)) {
     text(r, STRED_X, y, B.w);
     const i = r.indexOf(AUTOR_ORIGINALU);   // jméno autora zvýraznit
@@ -679,7 +680,7 @@ function kresli() {
   } else {
     ctx.drawImage(pozadi, 0, 0);
     pocatek(ox, oy);
-    if (!mapa.cernobila) kresliSvet(stav === 'uvod' ? 44 : 0);
+    if (!mapa.cernobila) kresliSvet(stav === 'uvod' ? 36 : 0);
     else if (stav !== 'uvod') kresliSvetTatova();
     if (stav === 'uvod') kresliUvod();
     if (stav === 'hra' && !hra.uzFlusal) {
